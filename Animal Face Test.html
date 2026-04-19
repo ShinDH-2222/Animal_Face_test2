@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>동물상 Test — Animal Face Test</title>
+<link rel="manifest" href="/manifest.json" />
+<meta name="theme-color" content="#0a0a0a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="동물상" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.css" rel="stylesheet">
+<style>
+  :root { color-scheme: light; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #e9e6de; }
+  body {
+    display: grid; place-items: center;
+    font-family: Pretendard, -apple-system, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  }
+  .wrap { display: flex; gap: 40px; align-items: center; padding: 40px 20px; }
+  .meta {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px; letter-spacing: 1.4px; color: #666;
+    text-transform: uppercase; user-select: none;
+  }
+  .tweaks {
+    position: fixed; bottom: 20px; right: 20px;
+    background: #0a0a0a; color: #f4f2ed; border-radius: 18px;
+    padding: 14px 16px; z-index: 100;
+    box-shadow: 0 16px 44px rgba(0,0,0,0.25);
+    font-family: Pretendard, system-ui, sans-serif;
+    font-size: 13px; min-width: 260px;
+    display: none;
+  }
+  .tweaks.on { display: block; }
+  .tweaks h4 {
+    margin: 0 0 10px; font-size: 10px; letter-spacing: 1.4px;
+    font-family: "JetBrains Mono", monospace; opacity: 0.6; text-transform: uppercase;
+  }
+  .tweaks .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .tweaks label { font-size: 11px; opacity: 0.7; }
+  .tweaks select, .tweaks button {
+    background: #1a1a1a; color: #f4f2ed; border: 1px solid #ffffff22;
+    padding: 8px 10px; border-radius: 10px; font: inherit; cursor: pointer;
+    width: 100%;
+  }
+  .tweaks button:hover { background: #222; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div id="app-root"></div>
+</div>
+
+<div class="tweaks" id="tweaks">
+  <h4>Tweaks</h4>
+  <div class="row">
+    <label>결과 화면 스타일</label>
+    <select id="tw-variant">
+      <option value="poster">A · Bold Poster</option>
+      <option value="editorial">B · Editorial</option>
+      <option value="ticket">C · Ticket / Cert</option>
+    </select>
+  </div>
+  <div class="row">
+    <label>결과 동물 바꿔보기</label>
+    <select id="tw-animal">
+      <option value="">(AI 판정 결과 사용)</option>
+    </select>
+  </div>
+  <div class="row">
+    <label>화면 바로가기</label>
+    <select id="tw-screen">
+      <option value="onboarding">1 · 온보딩</option>
+      <option value="upload">2 · 사진 업로드</option>
+      <option value="loading">3 · 분석 중</option>
+      <option value="result">4 · 결과</option>
+      <option value="detail">5 · 세부 특징</option>
+      <option value="compat">6 · 상성</option>
+      <option value="share">7 · 공유</option>
+    </select>
+  </div>
+  <button id="tw-reset">처음부터 다시</button>
+</div>
+
+<!-- React -->
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="ios-frame.jsx"></script>
+<script type="text/babel" src="app.jsx"></script>
+<script type="text/babel" src="screens.jsx"></script>
+
+<script type="text/babel" data-presets="env,react">
+const TWEAKS = /*EDITMODE-BEGIN*/{
+  "variant": "editorial"
+}/*EDITMODE-END*/;
+
+// API 키 관리
+function getApiKey() { try { return localStorage.getItem('aft.apikey') || ''; } catch { return ''; } }
+function saveApiKey(k) { try { localStorage.setItem('aft.apikey', k); } catch {} }
+
+// Claude vision analysis → pick 1 of 10
+async function analyzePhoto(dataUrl) {
+  const apiKey = getApiKey(); // 없어도 OK — 서버 env var 사용
+
+  const animalList = ANIMALS.map(a => `- id:"${a.id}" (${a.ko}, ${a.tag})`).join('\n');
+  const prompt = `You are a playful face-reading assistant for a Korean "동물상 test" app. Looking at the uploaded face photo, identify which of 10 animal faces the person most resembles based on shape of eyes, nose, mouth, jaw, overall vibe.
+
+Choose EXACTLY ONE from this list (use the id):
+${animalList}
+
+Also provide scores (0-100) for the top 5 matches, and a short Korean description of their eyes/nose/mouth/jaw, plus a one-sentence Korean summary. Respond ONLY with valid minified JSON in this exact shape (no markdown, no backticks):
+{"id":"cat","score":87,"top":[{"id":"cat","score":87},{"id":"fox","score":72},{"id":"rabbit","score":58},{"id":"dog","score":44},{"id":"hamster","score":30}],"features":{"eyes":"...","nose":"...","mouth":"...","jaw":"..."},"summary":"..."}`;
+
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: dataUrl.match(/data:(image\/[^;]+)/)[1], data: dataUrl.split(',')[1] } },
+            { type: 'text', text: prompt }
+          ]
+        }]
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { text } = await res.json();
+    const json = JSON.parse(text.match(/\{[\s\S]*\}/)[0]);
+    if (!byId(json.id)) throw new Error('bad id');
+    return json;
+  } catch (e) {
+    console.warn('[analyze] falling back to random:', e);
+    return randomResult();
+  }
+}
+
+function randomResult() {
+  const shuffled = [...ANIMALS].sort(() => Math.random() - 0.5);
+  const winner = shuffled[0];
+  const top = shuffled.slice(0, 5).map((a, i) => ({
+    id: a.id, score: [88, 71, 55, 41, 29][i] + Math.random() * 4 - 2,
+  }));
+  return {
+    id: winner.id,
+    score: top[0].score,
+    top,
+    features: {
+      eyes: `${winner.traits[0]}이 돋보이는 인상적인 눈매입니다.`,
+      nose: '균형 잡힌 콧대와 콧방울이 얼굴의 중심을 잡아줍니다.',
+      mouth: `${winner.traits[2] || '부드러운 입꼬리'}가 전체 분위기를 완성합니다.`,
+      jaw: `${winner.traits[1] || '자연스러운 턱선'}을 갖고 있습니다.`,
+    },
+    summary: `전반적으로 ${winner.tag}한 분위기가 감도는, 누가 봐도 ${winner.ko}입니다.`,
+  };
+}
+
+function ApiKeySetup({ onSave }) {
+  const [key, setKey] = React.useState('');
+  return (
+    <div style={{
+      height: '100%', background: '#f4f2ed', color: '#0a0a0a',
+      display: 'flex', flexDirection: 'column',
+      padding: '64px 28px 40px', fontFamily: 'Pretendard, -apple-system, system-ui, sans-serif',
+    }}>
+      <div style={{ fontSize: 11, fontFamily: 'JetBrains Mono, monospace', letterSpacing: 1.6, textTransform: 'uppercase', color: '#6b6b6b' }}>SETUP · 01</div>
+      <div style={{ marginTop: 12, fontSize: 32, fontWeight: 800, letterSpacing: -1, lineHeight: 1.1 }}>
+        Anthropic<br/>API 키 입력
+      </div>
+      <p style={{ marginTop: 14, fontSize: 14, lineHeight: 1.6, color: '#6b6b6b' }}>
+        AI 얼굴 분석을 사용하려면<br/>
+        Anthropic API 키가 필요합니다.<br/>
+        키는 이 기기에만 저장됩니다.
+      </p>
+      <input
+        type="password"
+        placeholder="sk-ant-..."
+        value={key}
+        onChange={e => setKey(e.target.value)}
+        style={{
+          marginTop: 28, height: 52, borderRadius: 14, border: '1.5px solid #0a0a0a',
+          padding: '0 16px', fontSize: 15, background: '#fff',
+          fontFamily: 'JetBrains Mono, monospace', letterSpacing: 0.5,
+          outline: 'none',
+        }}
+      />
+      <button
+        onClick={() => { if (key.trim()) { saveApiKey(key.trim()); onSave(); } }}
+        disabled={!key.trim()}
+        style={{
+          marginTop: 14, height: 56, borderRadius: 999, border: 'none', cursor: 'pointer',
+          background: key.trim() ? '#0a0a0a' : '#ccc', color: '#f4f2ed',
+          fontSize: 17, fontWeight: 600, letterSpacing: -0.3,
+        }}>
+        저장하고 시작하기 →
+      </button>
+      <div style={{ marginTop: 16, fontSize: 11, color: '#6b6b6b', fontFamily: 'JetBrains Mono, monospace', textAlign: 'center', letterSpacing: 0.4 }}>
+        console.anthropic.com에서 발급
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [screen, setScreen] = React.useState('onboarding');
+  const [photo, setPhoto] = React.useState(null);
+  const [result, setResult] = React.useState(null);
+  const [variant, setVariant] = React.useState(TWEAKS.variant || 'poster');
+  const [override, setOverride] = React.useState('');
+  const [editMode, setEditMode] = React.useState(false);
+  const [hasApiKey, setHasApiKey] = React.useState(false);
+
+  // 서버 키 여부 확인 → 있으면 입력 화면 스킵
+  React.useEffect(() => {
+    fetch('/api/config')
+      .then(r => r.json())
+      .then(({ hasServerKey }) => {
+        setHasApiKey(hasServerKey || !!getApiKey());
+      })
+      .catch(() => {
+        setHasApiKey(!!getApiKey());
+      });
+  }, []);
+
+  // persist screen
+  React.useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('aft.state') || '{}');
+      // loading 화면은 복원하지 않음 (중간에 앱 종료 시 무한 로딩 방지)
+      if (saved.screen && saved.screen !== 'loading') setScreen(saved.screen);
+      if (saved.variant) setVariant(saved.variant);
+      if (saved.result) setResult(saved.result);
+      if (saved.photo) setPhoto(saved.photo);
+    } catch {}
+  }, []);
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('aft.state', JSON.stringify({ screen, variant, result, photo: photo ? photo.slice(0, 400) : null }));
+    } catch {}
+  }, [screen, variant]);
+
+  // edit mode wiring
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      if (e.data?.type === '__activate_edit_mode') setEditMode(true);
+      if (e.data?.type === '__deactivate_edit_mode') setEditMode(false);
+    };
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  React.useEffect(() => {
+    document.getElementById('tweaks').classList.toggle('on', editMode);
+  }, [editMode]);
+
+  React.useEffect(() => {
+    // populate animal override dropdown
+    const sel = document.getElementById('tw-animal');
+    if (sel.options.length <= 1) {
+      ANIMALS.forEach(a => {
+        const o = document.createElement('option');
+        o.value = a.id; o.textContent = `${a.emoji} ${a.ko}`;
+        sel.appendChild(o);
+      });
+    }
+    const vSel = document.getElementById('tw-variant');
+    const aSel = document.getElementById('tw-animal');
+    const sSel = document.getElementById('tw-screen');
+    const reset = document.getElementById('tw-reset');
+    vSel.value = variant;
+
+    const onV = () => {
+      setVariant(vSel.value);
+      window.parent.postMessage({ type: '__edit_mode_set_keys', edits: { variant: vSel.value } }, '*');
+    };
+    const onA = () => setOverride(aSel.value);
+    const onS = () => {
+      const s = sSel.value;
+      if (['result','detail','compat','share'].includes(s) && !result) {
+        // synth result for preview
+        setResult(randomResult());
+        if (!photo) setPhoto(PLACEHOLDER_PHOTO);
+      }
+      setScreen(s);
+    };
+    const onR = () => {
+      setScreen('onboarding'); setPhoto(null); setResult(null); setOverride('');
+      try { localStorage.removeItem('aft.state'); } catch {}
+    };
+
+    vSel.addEventListener('change', onV);
+    aSel.addEventListener('change', onA);
+    sSel.addEventListener('change', onS);
+    reset.addEventListener('click', onR);
+    return () => {
+      vSel.removeEventListener('change', onV);
+      aSel.removeEventListener('change', onA);
+      sSel.removeEventListener('change', onS);
+      reset.removeEventListener('click', onR);
+    };
+  }, [variant, photo, result]);
+
+  // apply override
+  const activeResult = React.useMemo(() => {
+    if (!result) return null;
+    if (!override) return result;
+    const over = { ...result, id: override };
+    // move override to top of list and re-rank
+    const others = result.top.filter(r => r.id !== override);
+    const existing = result.top.find(r => r.id === override);
+    over.top = [{ id: override, score: existing?.score || 82 }, ...others].slice(0, 5);
+    over.score = over.top[0].score;
+    return over;
+  }, [result, override]);
+
+  const handleUpload = async (dataUrl) => {
+    setPhoto(dataUrl);
+    setScreen('loading');
+    try {
+      const [res] = await Promise.all([
+        analyzePhoto(dataUrl),
+        new Promise(r => setTimeout(r, 3800)),
+      ]);
+      setResult(res);
+    } catch (e) {
+      console.warn('[handleUpload] error, using random result:', e);
+      setResult(randomResult());
+    }
+    setScreen('result');
+  };
+
+  let content = null;
+  if (screen === 'onboarding') {
+    content = <Onboarding onStart={() => setScreen('upload')} />;
+  } else if (screen === 'upload') {
+    content = <Upload onUpload={handleUpload} onBack={() => setScreen('onboarding')} />;
+  } else if (screen === 'loading') {
+    content = <Loading photo={photo} />;
+  } else if (screen === 'result' && activeResult && photo) {
+    const props = {
+      result: activeResult, photo,
+      onDetail: () => setScreen('detail'),
+      onCompat: () => setScreen('compat'),
+      onShare: () => setScreen('share'),
+      onRetake: () => { setScreen('upload'); },
+    };
+    if (variant === 'editorial') content = <ResultEditorial {...props} />;
+    else if (variant === 'ticket') content = <ResultTicket {...props} />;
+    else content = <ResultPoster {...props} />;
+  } else if (screen === 'detail' && activeResult) {
+    content = <Detail result={activeResult} photo={photo} onBack={() => setScreen('result')} />;
+  } else if (screen === 'compat' && activeResult) {
+    content = <Compatibility result={activeResult} onBack={() => setScreen('result')} />;
+  } else if (screen === 'share' && activeResult && photo) {
+    content = <Share result={activeResult} photo={photo} onBack={() => setScreen('result')} />;
+  } else {
+    content = <Onboarding onStart={() => setScreen('upload')} />;
+  }
+
+  if (!hasApiKey) {
+    return (
+      <IOSDevice width={390} height={844}>
+        <ApiKeySetup onSave={() => setHasApiKey(true)} />
+      </IOSDevice>
+    );
+  }
+
+  return (
+    <IOSDevice width={390} height={844}>
+      {content}
+    </IOSDevice>
+  );
+}
+
+// 1x1 gray placeholder for Tweaks preview
+const PLACEHOLDER_PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 250">
+    <rect width="200" height="250" fill="#cfcac0"/>
+    <circle cx="100" cy="95" r="38" fill="#a8a095"/>
+    <ellipse cx="100" cy="210" rx="78" ry="54" fill="#a8a095"/>
+    <text x="100" y="240" text-anchor="middle" font-family="monospace" font-size="10" fill="#666">SAMPLE FACE</text>
+  </svg>`
+);
+
+ReactDOM.createRoot(document.getElementById('app-root')).render(<App />);
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(console.error);
+    });
+  }
+</script>
+</body>
+</html>

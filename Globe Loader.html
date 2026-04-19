@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Globe Loader</title>
+<style>
+  :root {
+    --bg: #f1ede4;
+    --ink: #141414;
+    --ink-soft: #141414cc;
+    --ink-ghost: #14141422;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+  }
+  body {
+    display: grid;
+    place-items: center;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .stage {
+    width: 200px;
+    height: 200px;
+    position: relative;
+  }
+  svg { display: block; overflow: visible; }
+
+  /* spin the globe group (rotation handled via JS too, but this drives visual whirl in sync) */
+  .whirl {
+    transform-origin: 100px 100px;
+    animation: whirl 2.4s linear infinite;
+  }
+  .whirl-slow {
+    transform-origin: 100px 100px;
+    animation: whirl 5.5s linear infinite;
+  }
+  .whirl-rev {
+    transform-origin: 100px 100px;
+    animation: whirl-rev 7s linear infinite;
+  }
+  @keyframes whirl {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+  @keyframes whirl-rev {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(-360deg); }
+  }
+
+  .globe-fill { fill: var(--bg); }
+  .graticule { fill: none; stroke: var(--ink); stroke-opacity: 0.18; stroke-width: 0.5; }
+  .country   { fill: var(--ink); fill-opacity: 0.88; stroke: var(--bg); stroke-width: 0.35; stroke-linejoin: round; }
+  .sphere    { fill: none; stroke: var(--ink); stroke-width: 1.1; }
+
+  .whirl-dash { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-linecap: round; }
+  .whirl-thin { fill: none; stroke: var(--ink); stroke-opacity: 0.35; stroke-width: 0.6; stroke-linecap: round; }
+  .tick       { fill: var(--ink); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <svg id="loader" viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
+      <defs>
+        <clipPath id="globeClip">
+          <circle cx="100" cy="100" r="62" />
+        </clipPath>
+        <!-- gradient-free monochrome: use a soft ink ring drawn with dashes instead -->
+      </defs>
+
+      <!-- outer whirl: long arc sweeping clockwise -->
+      <g class="whirl">
+        <!-- three arcs of varying length & radius to feel like a whirl -->
+        <circle class="whirl-dash" cx="100" cy="100" r="92"
+                stroke-dasharray="90 450" stroke-dashoffset="0" />
+        <circle class="whirl-dash" cx="100" cy="100" r="88"
+                stroke-dasharray="28 524" stroke-dashoffset="-140"
+                stroke-width="0.8" />
+        <!-- comet head -->
+        <circle cx="192" cy="100" r="1.6" class="tick"
+                transform="rotate(0 100 100)" />
+      </g>
+
+      <!-- faint dotted ring, counter-rotating -->
+      <g class="whirl-rev">
+        <circle class="whirl-thin" cx="100" cy="100" r="82"
+                stroke-dasharray="0.5 5" />
+      </g>
+
+      <!-- slow mid ring: small ticks like a compass -->
+      <g class="whirl-slow">
+        <g id="tickRing"></g>
+      </g>
+
+      <!-- globe body -->
+      <g id="globe">
+        <circle class="globe-fill" cx="100" cy="100" r="62" />
+        <g clip-path="url(#globeClip)">
+          <path id="graticule" class="graticule" />
+          <path id="land" class="country" />
+        </g>
+        <circle class="sphere" cx="100" cy="100" r="62" />
+      </g>
+    </svg>
+  </div>
+
+  <!-- D3 + TopoJSON -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script>
+  (async () => {
+    // --- build compass ticks programmatically ---
+    const tickRing = document.getElementById('tickRing');
+    const R = 74;
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const inner = i % 4 === 0 ? 70 : 72.5;
+      const outer = i % 4 === 0 ? 77 : 75;
+      const x1 = 100 + Math.cos(a) * inner;
+      const y1 = 100 + Math.sin(a) * inner;
+      const x2 = 100 + Math.cos(a) * outer;
+      const y2 = 100 + Math.sin(a) * outer;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+      line.setAttribute('stroke', 'var(--ink)');
+      line.setAttribute('stroke-width', i % 4 === 0 ? 0.9 : 0.5);
+      line.setAttribute('stroke-opacity', i % 4 === 0 ? 0.55 : 0.25);
+      line.setAttribute('stroke-linecap', 'round');
+      tickRing.appendChild(line);
+    }
+
+    // --- d3 projection ---
+    const projection = d3.geoOrthographic()
+      .scale(62)
+      .translate([100, 100])
+      .clipAngle(90)
+      .rotate([0, -12, 0]);
+    const path = d3.geoPath(projection);
+
+    const graticule = d3.geoGraticule10();
+    document.getElementById('graticule').setAttribute('d', path(graticule));
+
+    // --- fetch world topojson ---
+    let land = null;
+    const urls = [
+      'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+      'https://unpkg.com/world-atlas@2/countries-110m.json',
+      'https://cdn.skypack.dev/world-atlas@2/countries-110m.json'
+    ];
+    for (const u of urls) {
+      try {
+        const res = await fetch(u);
+        if (!res.ok) continue;
+        const topo = await res.json();
+        land = topojson.feature(topo, topo.objects.countries);
+        break;
+      } catch (e) { /* try next */ }
+    }
+
+    const landEl = document.getElementById('land');
+
+    function draw() {
+      document.getElementById('graticule').setAttribute('d', path(graticule) || '');
+      if (land) landEl.setAttribute('d', path(land) || '');
+    }
+    draw();
+
+    // --- spin loop ---
+    const start = performance.now();
+    const degPerSec = 60; // one rotation every 6s
+    function tick(t) {
+      const elapsed = (t - start) / 1000;
+      const lambda = (elapsed * degPerSec) % 360;
+      // slight nod (phi) oscillation for life
+      const phi = -12 + Math.sin(elapsed * 0.6) * 4;
+      projection.rotate([lambda, phi, 0]);
+      draw();
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })();
+  </script>
+</body>
+</html>

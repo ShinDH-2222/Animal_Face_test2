@@ -1,0 +1,12 @@
+{
+  "name": "animal-face-test",
+  "version": "1.0.0",
+  "description": "동물상 테스트 PWA",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
